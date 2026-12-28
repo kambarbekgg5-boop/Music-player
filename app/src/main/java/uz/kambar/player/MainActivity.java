@@ -4,8 +4,11 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
@@ -17,7 +20,7 @@ public class MainActivity extends Activity {
     private ArrayAdapter<PlayerService.Song> adapter;
     private TextView now, time, empty;
     private SeekBar bar;
-    private Button playButton;
+    private ImageButton playButton;
     private boolean dragging;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -74,9 +77,10 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout buttons = new LinearLayout(this);
-        button(buttons, "⏮", () -> service.prev());
-        playButton = button(buttons, "▶", () -> service.toggle());
-        button(buttons, "⏭", () -> service.next());
+        buttons.setGravity(Gravity.CENTER);
+        button(buttons, R.drawable.ic_prev, 60, "Oldingi", () -> service.prev());
+        playButton = button(buttons, R.drawable.ic_play, 76, "Ijro", () -> service.toggle());
+        button(buttons, R.drawable.ic_next, 60, "Keyingi", () -> service.next());
 
         root.addView(empty);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -108,12 +112,20 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private Button button(LinearLayout row, String label, Runnable action) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setTextSize(24);
+    private ImageButton button(LinearLayout row, int icon, int size, String label, Runnable action) {
+        ImageButton b = new ImageButton(this);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(size > 70 ? Color.rgb(30, 215, 96) : Color.rgb(45, 45, 45));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), circle, null));
+        b.setImageResource(icon);
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setPadding(dp(size / 4), dp(size / 4), dp(size / 4), dp(size / 4));
+        b.setContentDescription(label);
         b.setOnClickListener(v -> { if (service != null) action.run(); });
-        row.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(size), dp(size));
+        lp.setMargins(dp(14), dp(8), dp(14), dp(8));
+        row.addView(b, lp);
         return b;
     }
 
@@ -159,7 +171,7 @@ public class MainActivity extends Activity {
         bar.setMax(service.duration());
         if (!dragging) bar.setProgress(service.position());
         time.setText(clock(service.position()) + " / " + clock(service.duration()));
-        playButton.setText(service.isPlaying() ? "⏸" : "▶");
+        playButton.setImageResource(service.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
     }
 
     @Override protected void onStart() { super.onStart(); load(); handler.post(tick); }

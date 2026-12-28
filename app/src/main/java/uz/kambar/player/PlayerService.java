@@ -159,16 +159,16 @@ public class PlayerService extends Service {
                 position(), playing ? 1f : 0f)
             .build());
         Notification n = new Notification.Builder(this, "music")
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_note)
             .setContentTitle(s.title)
             .setContentText(s.artist)
             .setContentIntent(PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(button(android.R.drawable.ic_media_previous, "Oldingi", PREV))
-            .addAction(button(playing ? android.R.drawable.ic_media_pause
-                : android.R.drawable.ic_media_play, "Ijro", PLAY))
-            .addAction(button(android.R.drawable.ic_media_next, "Keyingi", NEXT))
+            .addAction(button(R.drawable.ic_prev, "Oldingi", PREV))
+            .addAction(button(playing ? R.drawable.ic_pause
+                : R.drawable.ic_play, "Ijro", PLAY))
+            .addAction(button(R.drawable.ic_next, "Keyingi", NEXT))
             .setStyle(new Notification.MediaStyle()
                 .setMediaSession(session.getSessionToken())
                 .setShowActionsInCompactView(0, 1, 2))
