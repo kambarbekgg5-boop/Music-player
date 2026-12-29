@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.*;
@@ -20,7 +19,9 @@ public class MainActivity extends Activity {
     private ArrayAdapter<PlayerService.Song> adapter;
     private TextView now, time, empty;
     private SeekBar bar;
-    private ImageButton playButton;
+    private ImageButton playButton, heart;
+    private static final int GREEN = Color.rgb(7, 127, 56);
+    private static final int YELLOW = Color.rgb(255, 235, 59);
     private boolean dragging;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -41,9 +42,11 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(GREEN);
+        getWindow().setStatusBarColor(GREEN);
+        getWindow().setNavigationBarColor(Color.BLACK);
         root.setFitsSystemWindows(true);
-        root.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.setPadding(0, 0, 0, 0);
 
         empty = text("Qo'shiqlar topilmadi. Musiqa faylini telefonga yuklang va ruxsat bering.", 16);
         ListView list = new ListView(this);
@@ -53,10 +56,12 @@ public class MainActivity extends Activity {
                 View v = super.getView(pos, old, parent);
                 PlayerService.Song s = getItem(pos);
                 TextView title = v.findViewById(android.R.id.text1);
-                title.setText(s.title);
+                title.setText(isFavorite(s) ? "\u2665 " + s.title : s.title);
                 title.setTextColor(service != null && service.index == pos
-                    ? Color.rgb(30, 215, 96) : Color.WHITE);
-                ((TextView) v.findViewById(android.R.id.text2)).setText(s.artist);
+                    ? YELLOW : Color.WHITE);
+                TextView artist = v.findViewById(android.R.id.text2);
+                artist.setText(s.artist);
+                artist.setTextColor(0xCCFFFFFF);
                 return v;
             }
         };
@@ -67,6 +72,10 @@ public class MainActivity extends Activity {
         now.setSingleLine();
         time = text("0:00 / 0:00", 14);
         bar = new SeekBar(this);
+        bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x99FFFFFF));
+        bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        bar.setPadding(dp(32), dp(10), dp(32), dp(10));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {}
             @Override public void onStartTrackingTouch(SeekBar s) { dragging = true; }
@@ -77,17 +86,25 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout buttons = new LinearLayout(this);
-        buttons.setGravity(Gravity.CENTER);
-        button(buttons, R.drawable.ic_prev, 60, "Oldingi", () -> service.prev());
-        playButton = button(buttons, R.drawable.ic_play, 76, "Ijro", () -> service.toggle());
-        button(buttons, R.drawable.ic_next, 60, "Keyingi", () -> service.next());
+        heart = button(buttons, R.drawable.ic_heart, "Sevimli", () -> toggleFavorite());
+        button(buttons, R.drawable.ic_prev, "Oldingi", () -> service.prev());
+        playButton = button(buttons, R.drawable.ic_play, "Ijro", () -> service.toggle());
+        button(buttons, R.drawable.ic_next, "Keyingi", () -> service.next());
+        ImageButton more = button(buttons, R.drawable.ic_more, "Yana", () -> {});
+        more.setOnClickListener(this::showMenu);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.BLACK);
+        panel.setPadding(0, dp(6), 0, dp(12));
+        panel.addView(now);
+        panel.addView(bar);
+        panel.addView(time);
+        panel.addView(buttons);
 
         root.addView(empty);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(now);
-        root.addView(bar);
-        root.addView(time);
-        root.addView(buttons);
+        root.addView(panel);
         setContentView(root);
 
         String read = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO
@@ -112,21 +129,43 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private ImageButton button(LinearLayout row, int icon, int size, String label, Runnable action) {
+    private ImageButton button(LinearLayout row, int icon, String label, Runnable action) {
         ImageButton b = new ImageButton(this);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(size > 70 ? Color.rgb(30, 215, 96) : Color.rgb(45, 45, 45));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), circle, null));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), null, null));
         b.setImageResource(icon);
         b.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        b.setPadding(dp(size / 4), dp(size / 4), dp(size / 4), dp(size / 4));
+        int pad = label.equals("Sevimli") || label.equals("Yana") ? 18 : label.equals("Ijro") ? 8 : 12;
+        b.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
         b.setContentDescription(label);
         b.setOnClickListener(v -> { if (service != null) action.run(); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(size), dp(size));
-        lp.setMargins(dp(14), dp(8), dp(14), dp(8));
-        row.addView(b, lp);
+        row.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1));
         return b;
+    }
+
+    private boolean isFavorite(PlayerService.Song s) {
+        return getSharedPreferences("fav", MODE_PRIVATE).getBoolean(s.uri.toString(), false);
+    }
+
+    private void toggleFavorite() {
+        if (service.index < 0 || service.index >= service.songs.size()) return;
+        PlayerService.Song s = service.songs.get(service.index);
+        getSharedPreferences("fav", MODE_PRIVATE).edit()
+            .putBoolean(s.uri.toString(), !isFavorite(s)).apply();
+        adapter.notifyDataSetChanged();
+        refresh();
+    }
+
+    private void showMenu(View anchor) {
+        if (service == null) return;
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, "Aralash ijro").setCheckable(true).setChecked(service.shuffle);
+        menu.getMenu().add(0, 2, 1, "Bitta qo'shiqni takrorlash").setCheckable(true).setChecked(service.repeatOne);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) service.shuffle = !service.shuffle;
+            else service.repeatOne = !service.repeatOne;
+            return true;
+        });
+        menu.show();
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { load(); }
@@ -168,6 +207,9 @@ public class MainActivity extends Activity {
                 adapter.notifyDataSetChanged();
             }
         }
+        boolean liked = service.index >= 0 && service.index < service.songs.size()
+            && isFavorite(service.songs.get(service.index));
+        heart.setColorFilter(liked ? Color.rgb(255, 64, 96) : Color.WHITE);
         bar.setMax(service.duration());
         if (!dragging) bar.setProgress(service.position());
         time.setText(clock(service.position()) + " / " + clock(service.duration()));

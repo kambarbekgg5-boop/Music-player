@@ -20,6 +20,7 @@ public class PlayerService extends Service {
     final ArrayList<Song> songs = new ArrayList<>();
     int index = -1;
     Runnable listener;
+    boolean shuffle, repeatOne;
 
     private MediaPlayer player;
     private boolean prepared, wantPlay, resumeAfterFocus;
@@ -83,7 +84,7 @@ public class PlayerService extends Service {
             errors = 0;
             if (wantPlay) play(); else update();
         });
-        player.setOnCompletionListener(p -> next());
+        player.setOnCompletionListener(p -> { if (repeatOne) playAt(index); else next(); });
         player.setOnErrorListener((p, what, extra) -> {
             prepared = false;
             if (++errors < songs.size()) next(); else pause();
@@ -121,7 +122,12 @@ public class PlayerService extends Service {
         else play();
     }
 
-    void next() { if (!songs.isEmpty()) playAt((index + 1) % songs.size()); }
+    void next() {
+        if (songs.isEmpty()) return;
+        int n = songs.size();
+        if (shuffle && n > 1) playAt((index + 1 + new java.util.Random().nextInt(n - 1)) % n);
+        else playAt((index + 1) % n);
+    }
     void prev() {
         if (songs.isEmpty()) return;
         if (position() > 3000) seek(0);
