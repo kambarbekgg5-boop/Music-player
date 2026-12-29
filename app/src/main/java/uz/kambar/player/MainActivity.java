@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     private ArrayAdapter<PlayerService.Song> adapter;
     private TextView now, time, empty;
     private SeekBar bar;
-    private ImageButton playButton, heart, saveButton;
+    private ImageButton playButton, saveButton;
     private TextView back, savedCount;
     private boolean showSaved;
     private static final int GREEN = Color.rgb(7, 127, 56);
@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
                 View v = super.getView(pos, old, parent);
                 PlayerService.Song s = getItem(pos);
                 TextView title = v.findViewById(android.R.id.text1);
-                title.setText(isFavorite(s) ? "\u2665 " + s.title : s.title);
+                title.setText(s.title);
                 title.setTextColor(service != null && service.index >= 0 && service.index < service.songs.size()
                     && service.songs.get(service.index) == s ? YELLOW : Color.WHITE);
                 TextView artist = v.findViewById(android.R.id.text2);
@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout buttons = new LinearLayout(this);
-        heart = button(buttons, R.drawable.ic_heart, "Sevimli", () -> toggleFavorite());
+        buttons.addView(new View(this), new LinearLayout.LayoutParams(0, dp(64), 1));
         button(buttons, R.drawable.ic_prev, "Oldingi", () -> service.prev());
         playButton = button(buttons, R.drawable.ic_play, "Ijro", () -> {
             if (service.index < 0 && showSaved && !adapter.isEmpty()) playFromList(0);
@@ -189,25 +189,12 @@ public class MainActivity extends Activity {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), null, null));
         b.setImageResource(icon);
         b.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int pad = label.equals("Sevimli") || label.equals("Yana") ? 18 : label.equals("Ijro") ? 8 : 12;
+        int pad = label.equals("Yana") ? 18 : label.equals("Ijro") ? 8 : 12;
         b.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
         b.setContentDescription(label);
         b.setOnClickListener(v -> { if (service != null) action.run(); });
         row.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1));
         return b;
-    }
-
-    private boolean isFavorite(PlayerService.Song s) {
-        return getSharedPreferences("fav", MODE_PRIVATE).getBoolean(s.uri.toString(), false);
-    }
-
-    private void toggleFavorite() {
-        if (service.index < 0 || service.index >= service.songs.size()) return;
-        PlayerService.Song s = service.songs.get(service.index);
-        getSharedPreferences("fav", MODE_PRIVATE).edit()
-            .putBoolean(s.uri.toString(), !isFavorite(s)).apply();
-        adapter.notifyDataSetChanged();
-        refresh();
     }
 
     private void showMenu(View anchor) {
@@ -320,9 +307,6 @@ public class MainActivity extends Activity {
                 adapter.notifyDataSetChanged();
             }
         }
-        boolean liked = service.index >= 0 && service.index < service.songs.size()
-            && isFavorite(service.songs.get(service.index));
-        heart.setColorFilter(liked ? Color.rgb(255, 64, 96) : Color.WHITE);
         boolean kept = service.index >= 0 && service.index < service.songs.size()
             && service.isSaved(service.songs.get(service.index));
         saveButton.setImageResource(kept ? R.drawable.saved_icon : R.drawable.ic_bookmark);
