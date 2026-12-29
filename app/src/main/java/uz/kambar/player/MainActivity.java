@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true);
         root.setPadding(0, 0, 0, 0);
 
-        empty = text("Qo'shiqlar topilmadi. Musiqa faylini telefonga yuklang va ruxsat bering.", 16);
+        empty = text("MP3 qo'shiqlar topilmadi. MP3 faylni telefonga yuklang va ruxsat bering.", 16);
         ListView list = new ListView(this);
         adapter = new ArrayAdapter<PlayerService.Song>(this, android.R.layout.simple_list_item_2,
                 android.R.id.text1) {
@@ -230,11 +230,17 @@ public class MainActivity extends Activity {
         if (service.index < 0) {
             service.songs.clear();
             String[] cols = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST};
+                MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DATA};
+            // Faqat 30 soniyadan uzun mp3 musiqalar.
+            String where = MediaStore.Audio.Media.IS_MUSIC + " != 0 AND "
+                + MediaStore.Audio.Media.DATA + " LIKE '%.mp3' AND ("
+                + MediaStore.Audio.Media.DURATION + " IS NULL OR "
+                + MediaStore.Audio.Media.DURATION + " >= 30000)";
             try (Cursor c = getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    cols, MediaStore.Audio.Media.IS_MUSIC + " != 0", null,
+                    cols, where, null,
                     MediaStore.Audio.Media.TITLE + " COLLATE NOCASE")) {
                 while (c != null && c.moveToNext()) {
+                    if (isRecording(c.getString(3))) continue;
                     Uri uri = ContentUris.withAppendedId(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
                     service.songs.add(new PlayerService.Song(uri, c.getString(1), c.getString(2)));
@@ -262,7 +268,7 @@ public class MainActivity extends Activity {
         back.setVisibility(showSaved ? View.VISIBLE : View.GONE);
         empty.setText(showSaved
             ? "Hali saqlangan qo'shiq yo'q. Qo'shiq nomi yonidagi belgini bosing."
-            : "Qo'shiqlar topilmadi. Musiqa faylini telefonga yuklang va ruxsat bering.");
+            : "MP3 qo'shiqlar topilmadi. MP3 faylni telefonga yuklang va ruxsat bering.");
         empty.setVisibility(adapter.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
@@ -288,6 +294,17 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (showSaved) setSavedView(false);
         else super.onBackPressed();
+    }
+
+    // Diktofon va qo'ng'iroq yozuvlari papkalari (fayl nomi tekshirilmaydi).
+    private static boolean isRecording(String path) {
+        if (path == null) return false;
+        String[] parts = path.toLowerCase(java.util.Locale.US).split("/");
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (parts[i].contains("record") || parts[i].contains("voice")
+                    || parts[i].equals("call") || parts[i].equals("calls")) return true;
+        }
+        return false;
     }
 
     private static String clock(int ms) {
