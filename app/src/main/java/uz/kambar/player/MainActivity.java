@@ -7,10 +7,13 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
+import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 
@@ -19,7 +22,9 @@ public class MainActivity extends Activity {
     private ArrayAdapter<PlayerService.Song> adapter;
     private TextView now, time, empty;
     private SeekBar bar;
-    private ImageButton playButton, heart;
+    private ImageButton playButton, heart, saveButton;
+    private TextView back, savedCount;
+    private boolean showSaved;
     private static final int GREEN = Color.rgb(7, 127, 56);
     private static final int YELLOW = Color.rgb(255, 235, 59);
     private boolean dragging;
@@ -57,8 +62,8 @@ public class MainActivity extends Activity {
                 PlayerService.Song s = getItem(pos);
                 TextView title = v.findViewById(android.R.id.text1);
                 title.setText(isFavorite(s) ? "\u2665 " + s.title : s.title);
-                title.setTextColor(service != null && service.index == pos
-                    ? YELLOW : Color.WHITE);
+                title.setTextColor(service != null && service.index >= 0 && service.index < service.songs.size()
+                    && service.songs.get(service.index) == s ? YELLOW : Color.WHITE);
                 TextView artist = v.findViewById(android.R.id.text2);
                 artist.setText(s.artist);
                 artist.setTextColor(0xCCFFFFFF);
@@ -66,10 +71,11 @@ public class MainActivity extends Activity {
             }
         };
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, pos, id) -> { if (service != null) service.playAt(pos); });
+        list.setOnItemClickListener((p, v, pos, id) -> { if (service != null) playFromList(pos); });
 
         now = text("Qo'shiq tanlang", 18);
         now.setSingleLine();
+        now.setEllipsize(TextUtils.TruncateAt.END);
         time = text("0:00 / 0:00", 14);
         bar = new SeekBar(this);
         bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
@@ -88,7 +94,10 @@ public class MainActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         heart = button(buttons, R.drawable.ic_heart, "Sevimli", () -> toggleFavorite());
         button(buttons, R.drawable.ic_prev, "Oldingi", () -> service.prev());
-        playButton = button(buttons, R.drawable.ic_play, "Ijro", () -> service.toggle());
+        playButton = button(buttons, R.drawable.ic_play, "Ijro", () -> {
+            if (service.index < 0 && showSaved && !adapter.isEmpty()) playFromList(0);
+            else service.toggle();
+        });
         button(buttons, R.drawable.ic_next, "Keyingi", () -> service.next());
         ImageButton more = button(buttons, R.drawable.ic_more, "Yana", () -> {});
         more.setOnClickListener(this::showMenu);
@@ -97,11 +106,57 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(Color.BLACK);
         panel.setPadding(0, dp(6), 0, dp(12));
-        panel.addView(now);
+        saveButton = new ImageButton(this);
+        saveButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), null, null));
+        saveButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        saveButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+        saveButton.setImageResource(R.drawable.ic_bookmark);
+        saveButton.setContentDescription("Saqlash");
+        saveButton.setOnClickListener(v -> toggleSaved());
+
+        LinearLayout nowRow = new LinearLayout(this);
+        nowRow.setGravity(Gravity.CENTER_VERTICAL);
+        nowRow.setPadding(dp(16), 0, dp(16), 0);
+        nowRow.addView(new View(this), new LinearLayout.LayoutParams(dp(48), 1));
+        nowRow.addView(now, new LinearLayout.LayoutParams(0, -2, 1));
+        nowRow.addView(saveButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        panel.addView(nowRow);
         panel.addView(bar);
         panel.addView(time);
         panel.addView(buttons);
 
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(10), dp(16), dp(10));
+        header.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF),
+            new ColorDrawable(0x33000000), null));
+        header.setOnClickListener(v -> setSavedView(!showSaved));
+
+        back = text("\u2190", 28);
+        back.setPadding(0, 0, dp(16), 0);
+        back.setVisibility(View.GONE);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.saved_icon);
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(14), 0, 0, 0);
+        TextView heading = text("Saqlanganlar", 18);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setGravity(Gravity.START);
+        heading.setPadding(0, 0, 0, 0);
+        savedCount = text("0 ta qo'shiq", 14);
+        savedCount.setTextColor(0xCCFFFFFF);
+        savedCount.setGravity(Gravity.START);
+        savedCount.setPadding(0, 0, 0, 0);
+        labels.addView(heading);
+        labels.addView(savedCount);
+
+        header.addView(back);
+        header.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+
+        root.addView(header);
         root.addView(empty);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(panel);
@@ -188,10 +243,51 @@ public class MainActivity extends Activity {
                 // Ruxsat hali berilmagan.
             }
         }
-        adapter.clear();
-        adapter.addAll(service.songs);
-        empty.setVisibility(service.songs.isEmpty() ? View.VISIBLE : View.GONE);
+        showList();
         refresh();
+    }
+
+    private void showList() {
+        if (service == null) return;
+        adapter.setNotifyOnChange(false);
+        adapter.clear();
+        int count = 0;
+        for (PlayerService.Song s : service.songs) {
+            boolean kept = service.isSaved(s);
+            if (kept) count++;
+            if (!showSaved || kept) adapter.add(s);
+        }
+        adapter.notifyDataSetChanged();
+        savedCount.setText(count + " ta qo'shiq");
+        back.setVisibility(showSaved ? View.VISIBLE : View.GONE);
+        empty.setText(showSaved
+            ? "Hali saqlangan qo'shiq yo'q. Qo'shiq nomi yonidagi belgini bosing."
+            : "Qo'shiqlar topilmadi. Musiqa faylini telefonga yuklang va ruxsat bering.");
+        empty.setVisibility(adapter.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void setSavedView(boolean value) {
+        showSaved = value;
+        showList();
+    }
+
+    private void playFromList(int pos) {
+        service.savedQueue = showSaved;
+        service.playAt(service.songs.indexOf(adapter.getItem(pos)));
+    }
+
+    private void toggleSaved() {
+        if (service == null || service.index < 0 || service.index >= service.songs.size()) return;
+        boolean added = service.toggleSaved(service.songs.get(service.index));
+        Toast.makeText(this, added ? "Saqlanganlarga qo'shildi" : "Saqlanganlardan olib tashlandi",
+            Toast.LENGTH_SHORT).show();
+        showList();
+        refresh();
+    }
+
+    @Override public void onBackPressed() {
+        if (showSaved) setSavedView(false);
+        else super.onBackPressed();
     }
 
     private static String clock(int ms) {
@@ -210,6 +306,9 @@ public class MainActivity extends Activity {
         boolean liked = service.index >= 0 && service.index < service.songs.size()
             && isFavorite(service.songs.get(service.index));
         heart.setColorFilter(liked ? Color.rgb(255, 64, 96) : Color.WHITE);
+        boolean kept = service.index >= 0 && service.index < service.songs.size()
+            && service.isSaved(service.songs.get(service.index));
+        saveButton.setImageResource(kept ? R.drawable.saved_icon : R.drawable.ic_bookmark);
         bar.setMax(service.duration());
         if (!dragging) bar.setProgress(service.position());
         time.setText(clock(service.position()) + " / " + clock(service.duration()));

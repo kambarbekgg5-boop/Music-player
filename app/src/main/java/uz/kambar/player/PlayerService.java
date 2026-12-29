@@ -20,7 +20,7 @@ public class PlayerService extends Service {
     final ArrayList<Song> songs = new ArrayList<>();
     int index = -1;
     Runnable listener;
-    boolean shuffle, repeatOne;
+    boolean shuffle, repeatOne, savedQueue;
 
     private MediaPlayer player;
     private boolean prepared, wantPlay, resumeAfterFocus;
@@ -124,15 +124,49 @@ public class PlayerService extends Service {
 
     void next() {
         if (songs.isEmpty()) return;
-        int n = songs.size();
-        if (shuffle && n > 1) playAt((index + 1 + new java.util.Random().nextInt(n - 1)) % n);
-        else playAt((index + 1) % n);
+        if (shuffle) {
+            ArrayList<Integer> others = new ArrayList<>();
+            for (int i = 0; i < songs.size(); i++)
+                if (i != index && inQueue(i)) others.add(i);
+            if (!others.isEmpty()) {
+                playAt(others.get(new java.util.Random().nextInt(others.size())));
+                return;
+            }
+        }
+        step(1);
     }
     void prev() {
         if (songs.isEmpty()) return;
         if (position() > 3000) seek(0);
-        else playAt((index - 1 + songs.size()) % songs.size());
+        else step(-1);
     }
+
+    private boolean inQueue(int i) { return !savedQueue || isSaved(songs.get(i)); }
+
+    private void step(int dir) {
+        int n = songs.size();
+        int from = index >= 0 ? index : dir > 0 ? -1 : 0;
+        for (int k = 1; k <= n; k++) {
+            int i = Math.floorMod(from + dir * k, n);
+            if (inQueue(i)) { playAt(i); return; }
+        }
+        savedQueue = false;
+        playAt(Math.floorMod(from + dir, n));
+    }
+
+    boolean isSaved(Song s) {
+        return getSharedPreferences("saved", MODE_PRIVATE).getBoolean(s.uri.toString(), false);
+    }
+
+    boolean toggleSaved(Song s) {
+        boolean add = !isSaved(s);
+        SharedPreferences.Editor e = getSharedPreferences("saved", MODE_PRIVATE).edit();
+        if (add) e.putBoolean(s.uri.toString(), true);
+        else e.remove(s.uri.toString());
+        e.apply();
+        return add;
+    }
+
     void seek(int ms) { if (prepared) { player.seekTo(ms); update(); } }
     boolean isPlaying() { return prepared && player.isPlaying(); }
     int position() { return prepared ? player.getCurrentPosition() : 0; }
